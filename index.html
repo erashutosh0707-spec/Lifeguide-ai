@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LifeGuide AI</title>
+
+  <!-- PWA Meta Tags -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#667eea" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LifeGuide AI" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- Apple Touch Icons -->
+  <link rel="apple-touch-icon" href="icons/icon-192x192.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152x152.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-192x192.png" />
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'DM Sans', sans-serif; background: linear-gradient(135deg,#f5f3ff,#e0f2fe); min-height: 100vh; display: flex; justify-content: center; align-items: center; }
+    #root { width: 100%; max-width: 430px; height: 100svh; background: #f8f7ff; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+    @media (min-width: 480px) { #root { height: 820px; border-radius: 40px; box-shadow: 0 32px 80px rgba(102,126,234,0.25); border: 6px solid #fff; } }
+    ::-webkit-scrollbar { display: none; }
+    @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-8px)} }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .screen { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+    .fade-in { animation: fadeIn 0.3s ease forwards; }
+
+    /* Install Banner */
+    #install-banner { display: none; position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #1a1a2e; color: #fff; padding: 12px 20px; border-radius: 20px; font-size: 13px; font-weight: 600; z-index: 999; box-shadow: 0 8px 24px rgba(0,0,0,0.3); cursor: pointer; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<div id="root">
+  <div class="screen" id="screen-content"></div>
+  <!-- Bottom Nav -->
+  <nav id="bottom-nav" style="background:#fff;border-top:1px solid #f0f0f0;display:flex;padding:10px 0 max(14px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px rgba(0,0,0,0.06);">
+    <button class="nav-btn" data-screen="home" onclick="navigate('home')" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;padding:4px 0;">
+      <span style="font-size:22px">🏠</span><span style="font-size:10px;font-weight:700;color:#667eea">Home</span><span class="dot" style="width:4px;height:4px;background:#667eea;border-radius:50%;display:block"></span>
+    </button>
+    <button class="nav-btn" data-screen="assistant" onclick="navigate('assistant')" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;padding:4px 0;">
+      <span style="font-size:20px">🤖</span><span style="font-size:10px;font-weight:500;color:#9ca3af">Assistant</span>
+    </button>
+    <button class="nav-btn" data-screen="tools" onclick="navigate('tools')" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;padding:4px 0;">
+      <span style="font-size:20px">🧰</span><span style="font-size:10px;font-weight:500;color:#9ca3af">Tools</span>
+    </button>
+    <button class="nav-btn" data-screen="community" onclick="navigate('community')" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;padding:4px 0;">
+      <span style="font-size:20px">👥</span><span style="font-size:10px;font-weight:500;color:#9ca3af">Community</span>
+    </button>
+  </nav>
+</div>
+
+<div id="install-banner" onclick="installApp()">📲 Home Screen pe Add karo!</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────
+let currentScreen = 'home';
+let chatMessages = [{ role: 'assistant', content: 'Namaste! 👋 Main hun LifeGuide AI.\n\nAapki koi bhi problem — career, health, study, relationship — sab mein help karunga.\n\nBatao, aaj kya problem hai? 🎯' }];
+let isLoading = false;
+let deferredPrompt = null;
+let likedPosts = {};
+let habits = [
+  { id: 1, name: 'Morning Walk 🚶', done: [true,true,false,true,false,false,false] },
+  { id: 2, name: 'Read 30 min 📖', done: [true,false,true,true,true,false,false] },
+  { id: 3, name: 'No Junk Food 🥗', done: [false,true,true,false,true,false,false] },
+];
+let expenses = [
+  { id:1, name:'Lunch', amount:120 },
+  { id:2, name:'Bus', amount:30 },
+  { id:3, name:'Books', amount:350 },
+];
+let studyTasks = [
+  { id:1, sub:'Mathematics', hrs:2, done:false },
+  { id:2, sub:'Physics', hrs:1.5, done:true },
+];
+
+// ── PWA INSTALL ────────────────────────────────────────────────
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').style.display = 'block';
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').style.display = 'none';
+});
+function installApp() {
+  if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(() => { deferredPrompt = null; document.getElementById('install-banner').style.display = 'none'; }); }
+}
+
+// ── NAVIGATION ─────────────────────────────────────────────────
+function navigate(screen, data) {
+  currentScreen = screen;
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const s = b.dataset.screen;
+    const dot = b.querySelector('.dot');
+    const label = b.querySelector('span:nth-child(2)');
+    const icon = b.querySelector('span:first-child');
+    if (s === screen) {
+      label.style.color = '#667eea'; label.style.fontWeight = '700';
+      icon.style.fontSize = '22px';
+      if (!dot) { const d = document.createElement('span'); d.className='dot'; d.style.cssText='width:4px;height:4px;background:#667eea;border-radius:50%;display:block'; b.appendChild(d); }
+    } else {
+      label.style.color = '#9ca3af'; label.style.fontWeight = '500';
+      icon.style.fontSize = '20px';
+      if (dot) dot.remove();
+    }
+  });
+  renderScreen(screen, data);
+}
+
+// ── SCREENS ────────────────────────────────────────────────────
+function renderScreen(screen, data) {
+  const el = document.getElementById('screen-content');
+  el.className = 'screen fade-in';
+  if (screen === 'home') el.innerHTML = homeHTML();
+  else if (screen === 'assistant') { el.innerHTML = assistantHTML(); if (data) { document.getElementById('chat-input').value = data; setTimeout(() => sendMessage(data), 300); } else scrollBottom(); }
+  else if (screen === 'tools') el.innerHTML = toolsHTML();
+  else if (screen === 'community') el.innerHTML = communityHTML();
+  else if (screen === 'bmi') el.innerHTML = bmiHTML();
+  else if (screen === 'study-planner') el.innerHTML = studyPlannerHTML();
+  else if (screen === 'habits') el.innerHTML = habitsHTML();
+  else if (screen === 'expenses') el.innerHTML = expensesHTML();
+}
+
+const TIPS = ['💡 Har problem ek naya seekhne ka mauka hai.','🌟 Chhote steps bhi bada farq banate hain.','🎯 Focus karo solution par, problem par nahi.','🔥 Consistency beats perfection har baar.'];
+const TIP = TIPS[Math.floor(Math.random()*TIPS.length)];
+
+function homeHTML() {
+  return `
+  <div style="padding-bottom:20px">
+    <div style="background:linear-gradient(135deg,#667eea,#764ba2);padding:40px 20px 28px;border-radius:0 0 32px 32px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+        <div style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px">🧭</div>
+        <div>
+          <div style="color:rgba(255,255,255,0.7);font-size:11px;font-weight:600;letter-spacing:1px">LIFEGUIDE</div>
+          <div style="color:#fff;font-size:20px;font-weight:800;font-family:'Playfair Display',serif">AI Problem Solver</div>
+        </div>
+      </div>
+      <p style="color:rgba(255,255,255,0.8);font-size:13px;margin:12px 0 8px">Koi bhi problem — hum solution dhundhenge 🚀</p>
+      <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.15);border-radius:20px;padding:5px 12px;margin-bottom:16px">
+        <span style="font-size:12px">👨‍💻</span>
+        <span style="color:rgba(255,255,255,0.95);font-size:11px;font-weight:600;letter-spacing:0.5px">Developed by ASHUTOSH AWASTHI</span>
+      </div>
+      <div style="display:flex;gap:8px;background:rgba(255,255,255,0.15);border-radius:14px;padding:4px 4px 4px 14px;backdrop-filter:blur(8px)">
+        <input id="home-search" placeholder="Apni problem puchho…" onkeydown="if(event.key==='Enter')askFromHome()" style="flex:1;background:none;border:none;outline:none;color:#fff;font-size:14px;font-family:'DM Sans',sans-serif" />
+        <button onclick="askFromHome()" style="background:#fff;border:none;border-radius:10px;padding:10px 16px;cursor:pointer;color:#764ba2;font-weight:700;font-size:13px;font-family:'DM Sans',sans-serif">Ask AI</button>
+      </div>
+    </div>
+    <div style="padding:20px 16px 0">
+      <h3 style="margin:0 0 14px;font-size:16px;font-weight:800;color:#1a1a2e;font-family:'Playfair Display',serif">Categories</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:24px">
+        ${[['💪','Health','#FF6B6B','#FFF0F0'],['📚','Study','#4ECDC4','#F0FFFE'],['💼','Career','#45B7D1','#F0F9FF'],['💰','Business','#96CEB4','#F0FFF6'],['❤️','Relationship','#FF8B94','#FFF0F1'],['💻','Technology','#A78BFA','#F5F0FF']].map(([icon,label,color,bg])=>`
+        <div onclick="navigate('assistant','${label} ke baare mein kuch tips do')" style="background:${bg};border-radius:16px;padding:16px 10px;text-align:center;cursor:pointer;border:1.5px solid ${color}22;active:transform:scale(0.96)">
+          <div style="font-size:28px;margin-bottom:6px">${icon}</div>
+          <div style="font-size:12px;font-weight:700;color:${color}">${label}</div>
+        </div>`).join('')}
+      </div>
+      <div style="background:linear-gradient(135deg,#ffecd2,#fcb69f);border-radius:18px;padding:16px 18px;margin-bottom:22px">
+        <div style="font-size:11px;font-weight:700;color:#c2440f;letter-spacing:1px;margin-bottom:6px">✨ AAJ KA TIP</div>
+        <div style="font-size:14px;color:#7c2d12;font-weight:500;line-height:1.5">${TIP}</div>
+      </div>
+      <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;color:#1a1a2e;font-family:'Playfair Display',serif">🔥 Popular Questions</h3>
+      ${[['Interview kaise clear karu?','Career','💼'],['Weight loss ke liye best diet?','Health','💪'],['Startup idea kaise validate karu?','Business','💰'],['Long distance relationship kaise chalaye?','Relationship','❤️']].map(([q,cat,icon])=>`
+      <div onclick="navigate('assistant','${q}')" style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:#fff;border-radius:14px;margin-bottom:10px;border:1px solid #e5e7eb;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
+        <div style="font-size:20px">${icon}</div>
+        <div style="flex:1"><div style="font-size:13px;font-weight:600;color:#1a1a2e">${q}</div><div style="font-size:11px;color:#9ca3af;margin-top:2px">${cat}</div></div>
+        <div style="color:#c4b5fd;font-size:18px">›</div>
+      </div>`).join('')}
+
+      <div style="margin-top:24px;padding:20px;background:linear-gradient(135deg,#1a1a2e,#16213e);border-radius:20px;text-align:center;margin-bottom:10px">
+        <div style="font-size:24px;margin-bottom:8px">🧭</div>
+        <div style="color:#fff;font-size:15px;font-weight:800;font-family:'Playfair Display',serif;margin-bottom:4px">LifeGuide AI</div>
+        <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-bottom:12px">Version 1.0</div>
+        <div style="width:40px;height:1px;background:rgba(255,255,255,0.15);margin:0 auto 12px"></div>
+        <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-bottom:4px">Designed &amp; Developed by</div>
+        <div style="color:#a78bfa;font-size:15px;font-weight:800;letter-spacing:1px">ASHUTOSH AWASTHI</div>
+        <div style="color:rgba(255,255,255,0.3);font-size:10px;margin-top:10px">Made with ❤️ in India 🇮🇳</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function askFromHome() {
+  const q = document.getElementById('home-search').value.trim();
+  if (q) navigate('assistant', q);
+}
+
+function assistantHTML() {
+  return `
+  <div style="display:flex;flex-direction:column;height:100%">
+    <div style="background:linear-gradient(135deg,#667eea,#764ba2);padding:52px 16px 16px;border-radius:0 0 20px 20px;flex-shrink:0">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px">🤖</div>
+        <div><div style="color:#fff;font-weight:800;font-size:16px;font-family:'Playfair Display',serif">AI Assistant</div><div style="color:rgba(255,255,255,0.7);font-size:12px">● Online — always ready</div></div>
+      </div>
+    </div>
+    <div id="chat-messages" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px">
+      ${chatMessages.map(m => msgHTML(m)).join('')}
+    </div>
+    <div style="padding:12px 16px max(16px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid #f0f0f0;flex-shrink:0">
+      <div style="display:flex;gap:8px;align-items:center;background:#f8f7ff;border-radius:16px;padding:8px 8px 8px 14px;border:1.5px solid #e0d9ff">
+        <input id="chat-input" placeholder="Apni problem likho…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}" style="flex:1;background:none;border:none;outline:none;font-size:14px;color:#1a1a2e;font-family:'DM Sans',sans-serif" />
+        <button onclick="sendMessage()" id="send-btn" style="width:38px;height:38px;background:linear-gradient(135deg,#667eea,#764ba2);border:none;border-radius:10px;cursor:pointer;font-size:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center">➤</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function msgHTML(m) {
+  const isUser = m.role === 'user';
+  return `<div style="display:flex;justify-content:${isUser?'flex-end':'flex-start'};align-items:flex-end;gap:8px">
+    ${!isUser ? '<div style="width:30px;height:30px;background:linear-gradient(135deg,#667eea,#764ba2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0">🤖</div>' : ''}
+    <div style="max-width:78%;padding:12px 14px;border-radius:${isUser?'18px 18px 4px 18px':'18px 18px 18px 4px'};background:${isUser?'linear-gradient(135deg,#667eea,#764ba2)':'#fff'};color:${isUser?'#fff':'#1a1a2e'};font-size:14px;line-height:1.6;white-space:pre-wrap;box-shadow:0 2px 8px rgba(0,0,0,0.08);border:${!isUser?'1px solid #f0f0f0':'none'}">${m.content}</div>
+  </div>`;
+}
+
+function scrollBottom() {
+  setTimeout(() => { const el = document.getElementById('chat-messages'); if(el) el.scrollTop = el.scrollHeight; }, 50);
+}
+
+async function sendMessage(text) {
+  if (isLoading) return;
+  const input = document.getElementById('chat-input');
+  const msg = text || (input ? input.value.trim() : '');
+  if (!msg) return;
+  if (input) input.value = '';
+  chatMessages.push({ role: 'user', content: msg });
+  const chatEl = document.getElementById('chat-messages');
+  if (chatEl) { chatEl.innerHTML = chatMessages.map(m => msgHTML(m)).join('') + `<div id="typing-indicator" style="display:flex;align-items:flex-end;gap:8px"><div style="width:30px;height:30px;background:linear-gradient(135deg,#667eea,#764ba2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px">🤖</div><div style="background:#fff;border-radius:18px 18px 18px 4px;padding:14px 18px;border:1px solid #f0f0f0"><div style="display:flex;gap:5px">${[0,1,2].map(j=>`<div style="width:8px;height:8px;border-radius:50%;background:#c4b5fd;animation:bounce 1.2s ${j*0.2}s infinite"></div>`).join('')}</div></div></div>`; scrollBottom(); }
+  isLoading = true;
+  try {
+    const API_KEY = 'sk-ant-api03-a6RAED7WW2EQG7NpTfWTRoJgCiQZi3L6kVFiTEvNLnM-65zw7ibJIuCiarp3NKTpupbUJoUdWcHh3prKLGpbbg-QyKxxQAA;'; // 👈 Yahan apni Anthropic API key daalo
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+        system: 'Tum LifeGuide AI ho — ek helpful problem-solving assistant jo Hinglish mein baat karta hai (Hindi + English mix). Tum life problems solve karte ho: health, career, study, business, relationships, technology. Har jawab structured, practical aur friendly ho. Steps use karo jab zaroori ho. Short aur to-the-point raho (3-5 key points max). Emojis use karo.',
+        messages: chatMessages.map(m => ({ role: m.role, content: m.content })) })
+    });
+    const data = await res.json();
+    const reply = data.content?.map(b => b.text||'').join('') || 'Kuch gadbad ho gayi.';
+    chatMessages.push({ role: 'assistant', content: reply });
+  } catch { chatMessages.push({ role: 'assistant', content: '⚠️ Network error. Please dobara try karo.' }); }
+  isLoading = false;
+  const c2 = document.getElementById('chat-messages');
+  if (c2) { c2.innerHTML = chatMessages.map(m => msgHTML(m)).join(''); scrollBottom(); }
+}
+
+function toolsHTML() {
+  const tools = [['bmi','⚖️','BMI Calculator','#FF6B6B','Apna BMI check karo',true],['study-planner','📅','Study Planner','#45B7D1','Study schedule set karo',true],['habits','✅','Habit Tracker','#96CEB4','Daily habits track karo',true],['expenses','💸','Expense Tracker','#F7DC6F','Kharche manage karo',true],['resume','📄','Resume Builder','#4ECDC4','Professional resume banao',false],['goals','🎯','Goal Setter','#A78BFA','Life goals set karo',false]];
+  return `<div style="padding:24px 16px">
+    <h2 style="font-family:'Playfair Display',serif;font-size:22px;font-weight:800;color:#1a1a2e;margin-bottom:6px">🧰 Tools</h2>
+    <p style="color:#6b7280;font-size:13px;margin-bottom:20px">Useful tools jo aapki life easy banayenge</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      ${tools.map(([id,icon,label,color,desc,active])=>`
+      <div onclick="${active?`navigate('${id}')`:'alert(\"Coming Soon! 🚀\")'}" style="background:#fff;border-radius:18px;padding:20px 16px;border:1.5px solid #e5e7eb;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.05)">
+        <div style="font-size:32px;margin-bottom:10px">${icon}</div>
+        <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:4px">${label}</div>
+        <div style="font-size:11px;color:#9ca3af">${desc}</div>
+        ${!active?'<div style="margin-top:8px;font-size:10px;background:#f3f4f6;padding:3px 8px;border-radius:20px;display:inline-block;color:#6b7280">Coming Soon</div>':''}
+      </div>`).join('')}
+
+      <div style="margin-top:24px;padding:20px;background:linear-gradient(135deg,#1a1a2e,#16213e);border-radius:20px;text-align:center;margin-bottom:10px">
+        <div style="font-size:24px;margin-bottom:8px">🧭</div>
+        <div style="color:#fff;font-size:15px;font-weight:800;font-family:'Playfair Display',serif;margin-bottom:4px">LifeGuide AI</div>
+        <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-bottom:12px">Version 1.0</div>
+        <div style="width:40px;height:1px;background:rgba(255,255,255,0.15);margin:0 auto 12px"></div>
+        <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-bottom:4px">Designed &amp; Developed by</div>
+        <div style="color:#a78bfa;font-size:15px;font-weight:800;letter-spacing:1px">ASHUTOSH AWASTHI</div>
+        <div style="color:rgba(255,255,255,0.3);font-size:10px;margin-top:10px">Made with ❤️ in India 🇮🇳</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bmiHTML() {
+  return `<div style="padding:20px">
+    <button onclick="navigate('tools')" style="background:none;border:none;color:#6b7280;cursor:pointer;font-size:14px;padding:0;font-family:'DM Sans',sans-serif">← Wapas jao</button>
+    <h2 style="font-family:'Playfair Display',serif;margin:16px 0 20px;color:#1a1a2e">⚖️ BMI Calculator</h2>
+    <div style="margin-bottom:14px"><label style="display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px">Height (cm)</label><input id="bmi-h" type="number" placeholder="e.g. 170" style="width:100%;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;background:#fafafa;font-family:'DM Sans',sans-serif"></div>
+    <div style="margin-bottom:14px"><label style="display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px">Weight (kg)</label><input id="bmi-w" type="number" placeholder="e.g. 65" style="width:100%;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;background:#fafafa;font-family:'DM Sans',sans-serif"></div>
+    <button onclick="calcBMI()" style="width:100%;padding:14px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif">Calculate BMI</button>
+    <div id="bmi-result"></div>
+  </div>`;
+}
+function calcBMI() {
+  const h = parseFloat(document.getElementById('bmi-h').value)/100;
+  const w = parseFloat(document.getElementById('bmi-w').value);
+  if (!h||!w) return;
+  const bmi = (w/(h*h)).toFixed(1);
+  const label = bmi<18.5?'Underweight 🍃':bmi<25?'Normal Weight ✅':bmi<30?'Overweight ⚠️':'Obese 🔴';
+  const color = bmi<18.5?'#3b82f6':bmi<25?'#22c55e':bmi<30?'#f59e0b':'#ef4444';
+  document.getElementById('bmi-result').innerHTML = `<div style="margin-top:20px;background:#f0fff6;border-radius:16px;padding:20px;text-align:center"><div style="font-size:52px;font-weight:800;color:${color}">${bmi}</div><div style="font-size:18px;margin-top:4px;color:#374151">${label}</div></div>`;
+}
+
+function studyPlannerHTML() {
+  return `<div style="padding:20px">
+    <button onclick="navigate('tools')" style="background:none;border:none;color:#6b7280;cursor:pointer;font-size:14px;padding:0;font-family:'DM Sans',sans-serif">← Wapas jao</button>
+    <h2 style="font-family:'Playfair Display',serif;margin:16px 0 20px;color:#1a1a2e">📅 Study Planner</h2>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <input id="sp-sub" placeholder="Subject" style="flex:2;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;font-family:'DM Sans',sans-serif">
+      <input id="sp-hrs" type="number" placeholder="Hrs" style="flex:1;padding:12px 10px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;font-family:'DM Sans',sans-serif">
+      <button onclick="addStudyTask()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;padding:0 16px;font-size:20px;cursor:pointer">+</button>
+    </div>
+    <div id="study-tasks">${studyTasks.map(t=>`<div id="st-${t.id}" onclick="toggleStudy(${t.id})" style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:${t.done?'#f0fff6':'#fff'};border-radius:12px;margin-bottom:10px;border:1px solid #e5e7eb;cursor:pointer"><div style="width:22px;height:22px;border-radius:6px;background:${t.done?'#22c55e':'#e5e7eb'};display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;flex-shrink:0">${t.done?'✓':''}</div><div style="flex:1;color:${t.done?'#9ca3af':'#1a1a2e'};text-decoration:${t.done?'line-through':'none'}">${t.sub}</div><div style="font-size:13px;color:#6b7280">${t.hrs}h</div></div>`).join('')}</div>
+  </div>`;
+}
+function addStudyTask() {
+  const sub = document.getElementById('sp-sub').value.trim();
+  const hrs = parseFloat(document.getElementById('sp-hrs').value);
+  if (!sub||!hrs) return;
+  studyTasks.push({ id: Date.now(), sub, hrs, done: false });
+  document.getElementById('sp-sub').value = ''; document.getElementById('sp-hrs').value = '';
+  document.getElementById('study-tasks').innerHTML = studyTasks.map(t=>`<div id="st-${t.id}" onclick="toggleStudy(${t.id})" style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:${t.done?'#f0fff6':'#fff'};border-radius:12px;margin-bottom:10px;border:1px solid #e5e7eb;cursor:pointer"><div style="width:22px;height:22px;border-radius:6px;background:${t.done?'#22c55e':'#e5e7eb'};display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;flex-shrink:0">${t.done?'✓':''}</div><div style="flex:1;color:${t.done?'#9ca3af':'#1a1a2e'};text-decoration:${t.done?'line-through':'none'}">${t.sub}</div><div style="font-size:13px;color:#6b7280">${t.hrs}h</div></div>`).join('');
+}
+function toggleStudy(id) {
+  studyTasks = studyTasks.map(t => t.id===id?{...t,done:!t.done}:t);
+  document.getElementById('study-tasks').innerHTML = studyTasks.map(t=>`<div onclick="toggleStudy(${t.id})" style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:${t.done?'#f0fff6':'#fff'};border-radius:12px;margin-bottom:10px;border:1px solid #e5e7eb;cursor:pointer"><div style="width:22px;height:22px;border-radius:6px;background:${t.done?'#22c55e':'#e5e7eb'};display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;flex-shrink:0">${t.done?'✓':''}</div><div style="flex:1;color:${t.done?'#9ca3af':'#1a1a2e'};text-decoration:${t.done?'line-through':'none'}">${t.sub}</div><div style="font-size:13px;color:#6b7280">${t.hrs}h</div></div>`).join('');
+}
+
+function habitsHTML() {
+  const days = ['M','T','W','T','F','S','S'];
+  return `<div style="padding:20px">
+    <button onclick="navigate('tools')" style="background:none;border:none;color:#6b7280;cursor:pointer;font-size:14px;padding:0;font-family:'DM Sans',sans-serif">← Wapas jao</button>
+    <h2 style="font-family:'Playfair Display',serif;margin:16px 0 20px;color:#1a1a2e">✅ Habit Tracker</h2>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px;padding-right:4px">${days.map(d=>`<div style="width:32px;text-align:center;font-size:11px;color:#9ca3af;font-weight:600">${d}</div>`).join('')}</div>
+    <div id="habits-list">${renderHabits()}</div>
+  </div>`;
+}
+function renderHabits() {
+  return habits.map(h=>`<div style="background:#fff;border-radius:14px;padding:14px 12px;margin-bottom:10px;border:1px solid #e5e7eb">
+    <div style="font-size:14px;font-weight:600;color:#1a1a2e;margin-bottom:10px">${h.name}</div>
+    <div style="display:flex;gap:6px;justify-content:flex-end">${h.done.map((d,i)=>`<div onclick="toggleHabit(${h.id},${i})" style="width:32px;height:32px;border-radius:8px;background:${d?'#22c55e':'#f3f4f6'};cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff">${d?'✓':''}</div>`).join('')}</div>
+  </div>`).join('');
+}
+function toggleHabit(hid, di) {
+  habits = habits.map(h => h.id===hid ? {...h, done: h.done.map((d,i)=>i===di?!d:d)} : h);
+  document.getElementById('habits-list').innerHTML = renderHabits();
+}
+
+function expensesHTML() {
+  const total = expenses.reduce((s,e)=>s+e.amount,0);
+  return `<div style="padding:20px">
+    <button onclick="navigate('tools')" style="background:none;border:none;color:#6b7280;cursor:pointer;font-size:14px;padding:0;font-family:'DM Sans',sans-serif">← Wapas jao</button>
+    <h2 style="font-family:'Playfair Display',serif;margin:16px 0 4px;color:#1a1a2e">💸 Expense Tracker</h2>
+    <div style="background:linear-gradient(135deg,#667eea,#764ba2);border-radius:16px;padding:16px 20px;margin-bottom:20px;color:#fff;text-align:center"><div style="font-size:12px;opacity:0.8">Total Kharcha</div><div id="exp-total" style="font-size:36px;font-weight:800">₹${total}</div></div>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <input id="exp-name" placeholder="Kya khareeda?" style="flex:2;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;font-family:'DM Sans',sans-serif">
+      <input id="exp-amt" type="number" placeholder="₹" style="flex:1;padding:12px 10px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:14px;outline:none;font-family:'DM Sans',sans-serif">
+      <button onclick="addExpense()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;padding:0 16px;font-size:20px;cursor:pointer">+</button>
+    </div>
+    <div id="exp-list">${renderExpenses()}</div>
+  </div>`;
+}
+function renderExpenses() {
+  return expenses.map(e=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#fff;border-radius:12px;margin-bottom:8px;border:1px solid #e5e7eb"><div style="font-size:14px;font-weight:600;color:#1a1a2e">${e.name}</div><div style="font-size:16px;font-weight:700;color:#ef4444">-₹${e.amount}</div></div>`).join('');
+}
+function addExpense() {
+  const name = document.getElementById('exp-name').value.trim();
+  const amount = parseFloat(document.getElementById('exp-amt').value);
+  if (!name||!amount) return;
+  expenses.push({ id: Date.now(), name, amount });
+  document.getElementById('exp-name').value = ''; document.getElementById('exp-amt').value = '';
+  document.getElementById('exp-list').innerHTML = renderExpenses();
+  document.getElementById('exp-total').textContent = '₹' + expenses.reduce((s,e)=>s+e.amount,0);
+}
+
+function communityHTML() {
+  const posts = [
+    {id:1,user:'Rahul S.',avatar:'R',time:'2h ago',cat:'Career',catIcon:'💼',q:'Software engineer banne ke liye konsi skills zaroori hain?',likes:24,comments:8,answer:'Python, DSA aur projects banao. Consistency rakho aur LeetCode practice karo daily.'},
+    {id:2,user:'Priya M.',avatar:'P',time:'4h ago',cat:'Health',catIcon:'💪',q:'Subah uthne ki aadat kaise banayein? Bahut mushkil lagta hai.',likes:31,comments:12,answer:'Raat ko phone band karo 10 baje. Alarm ek hi rakho door mein. Pehle hafte 6:30 se try karo.'},
+    {id:3,user:'Amit K.',avatar:'A',time:'6h ago',cat:'Study',catIcon:'📚',q:'Board exams ke liye last 2 mahine mein kya strategy follow karun?',likes:45,comments:19,answer:'Revision schedule banao, mock tests do daily, aur weak topics pe zyada time do.'},
+  ];
+  return `<div style="padding:24px 16px 10px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px">
+      <div><h2 style="font-family:'Playfair Display',serif;font-size:22px;font-weight:800;color:#1a1a2e;margin:0">👥 Community</h2><p style="color:#6b7280;font-size:13px;margin:4px 0 0">Log milke problems solve karte hain</p></div>
+      <button onclick="document.getElementById('ask-box').style.display=document.getElementById('ask-box').style.display==='none'?'block':'none'" style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;padding:10px 16px;font-size:12px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif">+ Puchho</button>
+    </div>
+    <div id="ask-box" style="display:none;background:#f5f3ff;border-radius:16px;padding:16px;margin-bottom:20px;border:1.5px solid #e0d9ff">
+      <textarea id="community-q" placeholder="Community se kya poochna hai?" style="width:100%;min-height:80px;border:1.5px solid #e0d9ff;border-radius:10px;padding:12px;font-size:13px;resize:none;outline:none;background:#fff;font-family:'DM Sans',sans-serif;box-sizing:border-box"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button onclick="const q=document.getElementById('community-q').value.trim();if(q)navigate('assistant',q)" style="flex:1;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif">🤖 Ask AI Instead</button>
+        <button onclick="document.getElementById('ask-box').style.display='none'" style="background:#e5e7eb;color:#374151;border:none;border-radius:10px;padding:10px 16px;font-size:13px;cursor:pointer;font-family:'DM Sans',sans-serif">Cancel</button>
+      </div>
+    </div>
+    ${posts.map(p=>`
+    <div style="background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;border:1px solid #e5e7eb;box-shadow:0 2px 8px rgba(0,0,0,0.04)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <div style="width:36px;height:36px;background:linear-gradient(135deg,#667eea,#764ba2);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px">${p.avatar}</div>
+        <div style="flex:1"><div style="font-size:13px;font-weight:700;color:#1a1a2e">${p.user}</div><div style="font-size:11px;color:#9ca3af">${p.time}</div></div>
+        <div style="background:#f5f3ff;color:#7c3aed;font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px">${p.catIcon} ${p.cat}</div>
+      </div>
+      <div style="font-size:14px;font-weight:600;color:#1a1a2e;margin-bottom:10px;line-height:1.5">${p.q}</div>
+      <div style="background:#f9fafb;border-radius:12px;padding:10px 12px;margin-bottom:12px;border-left:3px solid #667eea">
+        <div style="font-size:11px;color:#9ca3af;margin-bottom:4px">💬 Top Answer</div>
+        <div style="font-size:13px;color:#374151;line-height:1.5">${p.answer}</div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <button id="like-${p.id}" onclick="toggleLike(${p.id},${p.likes})" style="display:flex;align-items:center;gap:5px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:20px;padding:6px 12px;cursor:pointer;font-size:12px;color:#6b7280;font-weight:600;font-family:'DM Sans',sans-serif">🤍 ${p.likes}</button>
+        <button style="display:flex;align-items:center;gap:5px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:20px;padding:6px 12px;cursor:pointer;font-size:12px;color:#6b7280;font-weight:600;font-family:'DM Sans',sans-serif">💬 ${p.comments}</button>
+        <button onclick="navigate('assistant','${p.q}')" style="margin-left:auto;background:#f5f3ff;border:1px solid #e0d9ff;border-radius:20px;padding:6px 14px;cursor:pointer;font-size:12px;color:#7c3aed;font-weight:600;font-family:'DM Sans',sans-serif">🤖 Ask AI</button>
+      </div>
+    </div>`).join('')}
+  </div>`;
+}
+function toggleLike(id, base) {
+  likedPosts[id] = !likedPosts[id];
+  const btn = document.getElementById(`like-${id}`);
+  if (btn) { btn.innerHTML = `${likedPosts[id]?'❤️':'🤍'} ${base+(likedPosts[id]?1:0)}`; btn.style.background = likedPosts[id]?'#fee2e2':'#f9fafb'; btn.style.borderColor = likedPosts[id]?'#fca5a5':'#e5e7eb'; btn.style.color = likedPosts[id]?'#ef4444':'#6b7280'; }
+}
+
+// ── SERVICE WORKER ─────────────────────────────────────────────
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{})); }
+
+// ── INIT ───────────────────────────────────────────────────────
+navigate('home');
+</script>
+</body>
+</html>
